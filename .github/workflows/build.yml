@@ -1,5 +1,9 @@
 name: build
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        default: '["control","wasmeh","wasmeh-mimalloc"]'
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -7,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [control, wasmeh, wasmeh-mimalloc]
+        variant: ${{ fromJson(inputs.variants || '["control","wasmeh","wasmeh-mimalloc"]') }}
     steps:
       - name: Free disk space
         run: |
@@ -20,6 +24,7 @@ jobs:
       - name: Apply variant
         working-directory: recipe
         run: |
+          sed -i 's|https://gmplib.org/download/gmp/|https://ftp.gnu.org/gnu/gmp/|' Makefile
           if [ "${{ matrix.variant }}" != "control" ]; then
             sed -i 's/-fexceptions/-fwasm-exceptions/g' Dockerfile.base
             sed -i '/emscripten.jam/d' Makefile
