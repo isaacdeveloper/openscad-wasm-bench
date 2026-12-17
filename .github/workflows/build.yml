@@ -29,10 +29,16 @@ jobs:
             sed -i 's/-fexceptions/-fwasm-exceptions/g' Dockerfile.base
             sed -i '/emscripten.jam/d' Makefile
           fi
-          if [ "${{ matrix.variant }}" = "wasmeh-mimalloc" ]; then
-            sed -i 's|^ENV CMAKE_EXE_LINKER_FLAGS="${EMSCRIPTEN_FLAGS}"|ENV CMAKE_EXE_LINKER_FLAGS="${EMSCRIPTEN_FLAGS} -sMALLOC=mimalloc"|' Dockerfile
+          if [ "${{ matrix.variant }}" != "control" ]; then
+            make libs/openscad
+            C=libs/openscad/CMakeLists.txt
+            sed -i 's/-fexceptions/-fwasm-exceptions/g; /-sDISABLE_EXCEPTION_CATCHING=0/d' $C
           fi
-          git diff --stat; grep -n "CMAKE_EXE_LINKER_FLAGS" Dockerfile
+          if [ "${{ matrix.variant }}" = "wasmeh-mimalloc" ]; then
+            sed -i 's/-sALLOW_MEMORY_GROWTH=1/-sALLOW_MEMORY_GROWTH=1\n    -sMALLOC=mimalloc/' libs/openscad/CMakeLists.txt
+          fi
+          [ -f libs/openscad/CMakeLists.txt ] && sed -n 300,312p libs/openscad/CMakeLists.txt
+          git diff --stat
       - name: Build
         working-directory: recipe
         run: |
