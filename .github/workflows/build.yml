@@ -1,0 +1,43 @@
+name: build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, wasmeh, wasmeh-mimalloc]
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Get recipe (pinned)
+        run: |
+          git clone https://github.com/openscad/openscad-wasm.git recipe
+          git -C recipe checkout dc2ff913b4193b1ebfef863da3f7e84f8fbc1e11
+      - name: Apply variant
+        working-directory: recipe
+        run: |
+          if [ "${{ matrix.variant }}" != "control" ]; then
+            sed -i 's/-fexceptions/-fwasm-exceptions/g' Dockerfile.base
+            sed -i '/emscripten.jam/d' Makefile
+          fi
+          if [ "${{ matrix.variant }}" = "wasmeh-mimalloc" ]; then
+            sed -i 's|^ENV CMAKE_EXE_LINKER_FLAGS="${EMSCRIPTEN_FLAGS}"|ENV CMAKE_EXE_LINKER_FLAGS="${EMSCRIPTEN_FLAGS} -sMALLOC=mimalloc"|' Dockerfile
+          fi
+          git diff --stat; grep -n "CMAKE_EXE_LINKER_FLAGS" Dockerfile
+      - name: Build
+        working-directory: recipe
+        run: |
+          if [ "${{ matrix.variant }}" = "control" ]; then F="-fexceptions -O3"; else F="-fwasm-exceptions -O3"; fi
+          make ENV=release EMSCRIPTEN_FLAGS="$F" build/openscad.wasm.js
+      - name: Collect
+        run: |
+          mkdir out && cp recipe/build/openscad.js recipe/build/openscad.wasm out/ || cp recipe/build/openscad.wasm.js out/openscad.js
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openscad-${{ matrix.variant }}
+          path: out
